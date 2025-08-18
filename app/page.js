@@ -87,11 +87,7 @@ export default function Home() {
                   title: "Progress Tracking",
                   desc: "Detailed analytics to monitor your interview skills evolution"
                 },
-                // {
-                //   icon: "🔒",
-                //   title: "Privacy First",
-                //   desc: "Your data stays secure with enterprise-grade protection"
-                // },
+             
                 {
                   icon: "🚀",
                   title: "Career Ready",

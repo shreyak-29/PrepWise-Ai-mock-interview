@@ -3,21 +3,23 @@
 import { UserButton } from "@clerk/nextjs";
 import React, { useEffect, useState } from "react";
 import AddNewInterview from "./_components/AddNewInterview";
-import { useRouter } from "next/navigation";
 import { db } from "@lib/utils/db";
 import { MockInterview } from "@lib/utils/schema";
+import { UserAnswer } from "@lib/utils/schema";
 import { eq } from "drizzle-orm";
 import { use } from "react";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+
 
 function Dashboard() {
   const { user } = useUser();
   const [interviews, setInterviews] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
 
   // const [interviews, setInterviews] = useState([]);
-  // const router = useRouter();
 
   useEffect(() => {
     if (user?.primaryEmailAddress?.emailAddress) {
@@ -27,19 +29,57 @@ function Dashboard() {
 
   const GetUserInterviews = async () => {
     try {
-      const result = await db
+      // First get all interviews for the user
+      const interviews = await db
         .select()
         .from(MockInterview)
         .where(
           eq(MockInterview.createdBy, user.primaryEmailAddress.emailAddress)
         );
-      setInterviews(result);
+
+      // For each interview, check if there's feedback
+      const interviewsWithFeedback = await Promise.all(
+        interviews.map(async (interview) => {
+          try {
+            // Check if there are any user answers (feedback) for this interview
+            const userAnswers = await db
+              .select()
+              .from(UserAnswer)
+              .where(eq(UserAnswer.mockIdRef, interview.mockId));
+
+            // If there are user answers, add a feedback indicator
+            if (userAnswers.length > 0) {
+              return {
+                ...interview,
+                hasFeedback: true,
+                feedbackCount: userAnswers.length
+              };
+            } else {
+              return {
+                ...interview,
+                hasFeedback: false,
+                feedbackCount: 0
+              };
+            }
+          } catch (error) {
+            console.error("Error fetching feedback for interview:", interview.mockId, error);
+            return {
+              ...interview,
+              hasFeedback: false,
+              feedbackCount: 0
+            };
+          }
+        })
+      );
+
+      setInterviews(interviewsWithFeedback);
     } catch (error) {
       console.error("Error fetching interviews:", error);
     } finally {
       setIsLoading(false);
     }
   };
+
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
@@ -142,65 +182,6 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* Stats Cards */}
-        {/* <div className='grid grid-cols-1 md:grid-cols-4 gap-6 mb-8'>
-          <div className='bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-200'>
-            <div className='flex items-center gap-3'>
-              <div className='w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center'>
-                <svg className='w-6 h-6 text-blue-600' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4' />
-                </svg>
-              </div>
-              <div>
-                <p className='text-2xl font-bold text-gray-800'>0</p>
-                <p className='text-sm text-gray-500'>Total Interviews</p>
-              </div>
-            </div>
-          </div>
-
-          <div className='bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-200'>
-            <div className='flex items-center gap-3'>
-              <div className='w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center'>
-                <svg className='w-6 h-6 text-green-600' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' />
-                </svg>
-              </div>
-              <div>
-                <p className='text-2xl font-bold text-gray-800'>0</p>
-                <p className='text-sm text-gray-500'>Completed</p>
-              </div>
-            </div>
-          </div>
-
-          <div className='bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-200'>
-            <div className='flex items-center gap-3'>
-              <div className='w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center'>
-                <svg className='w-6 h-6 text-purple-600' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M13 7h8m0 0v8m0-8l-8 8-4-4-6 6' />
-                </svg>
-              </div>
-              <div>
-                <p className='text-2xl font-bold text-gray-800'>0%</p>
-                <p className='text-sm text-gray-500'>Avg. Score</p>
-              </div>
-            </div>
-          </div>
-
-          <div className='bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-200'>
-            <div className='flex items-center gap-3'>
-              <div className='w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center'>
-                <svg className='w-6 h-6 text-orange-600' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' />
-                </svg>
-              </div>
-              <div>
-                <p className='text-2xl font-bold text-gray-800'>0m</p>
-                <p className='text-sm text-gray-500'>Practice Time</p>
-              </div>
-            </div>
-          </div>
-        </div> */}
-
         {/* Main Action Section */}
         <div>
           <div className="flex items-center justify-between mb-6">
@@ -212,20 +193,7 @@ function Dashboard() {
                 Create new mock interviews or continue existing ones
               </p>
             </div>
-            {/* <div className='flex items-center gap-3'>
-              <button className='px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors duration-200 flex items-center gap-2'>
-                <svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z' />
-                </svg>
-                Filter
-              </button>
-              <button className='px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors duration-200 flex items-center gap-2'>
-                <svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' />
-                </svg>
-                Search
-              </button>
-            </div> */}
+       
           </div>
 
           {/* Interview Grid */}
@@ -300,119 +268,152 @@ function Dashboard() {
                   </div>
                 </div>
               ) : (
-                interviews.map((interviewData, index) => (
-                  <Link
-                    key={interviewData.mockId}
-                    href={`/dashboard/interview/${interviewData.mockId}`}
-                    className="block group"
-                  >
-                    <div className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-lg hover:border-blue-300 transition-all duration-200 hover:scale-[1.02] relative overflow-hidden">
-                      {/* Background Gradient Overlay */}
-                      <div className="absolute inset-0 bg-gradient-to-br from-transparent to-blue-50/30 opacity-0 group-hover:opacity-100 transition-opacity duration-200"></div>
+                                 interviews.map((interviewData, index) => (
+                   <div key={interviewData.mockId} className="relative group">
+                     <Link
+                       href={`/dashboard/interview/${interviewData.mockId}`}
+                       className="block"
+                     >
+                       <div className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-lg hover:border-blue-300 transition-all duration-200 hover:scale-[1.02] relative overflow-hidden">
+                         {/* Background Gradient Overlay */}
+                         <div className="absolute inset-0 bg-gradient-to-br from-transparent to-blue-50/30 opacity-0 group-hover:opacity-100 transition-opacity duration-200"></div>
 
-                      {/* Content */}
-                      <div className="relative">
-                        {/* Header with Icon */}
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow duration-200">
-                              <svg
-                                className="w-5 h-5 text-blue-600"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2V6"
-                                />
-                              </svg>
-                            </div>
+                         {/* Content */}
+                         <div className="relative">
+                           {/* Header with Icon */}
+                           <div className="flex items-start justify-between mb-3">
+                             <div className="flex items-center gap-3">
+                               <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow duration-200">
+                                 <svg
+                                   className="w-5 h-5 text-blue-600"
+                                   fill="none"
+                                   stroke="currentColor"
+                                   viewBox="0 0 24 24"
+                                 >
+                                   <path
+                                     strokeLinecap="round"
+                                     strokeLinejoin="round"
+                                     strokeWidth={2}
+                                     d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2V6"
+                                   />
+                                 </svg>
+                               </div>
 
-                            <div>
-                              <h3 className="text-lg font-semibold text-gray-800 group-hover:text-blue-700 transition-colors duration-200 mb-1">
-                                {interviewData.jobPosition}
-                              </h3>
-                              <div className="flex items-center gap-2">
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 bg-blue-100 px-2 py-1 rounded-full">
-                                  <svg
-                                    className="w-3 h-3"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      strokeWidth={2}
-                                      d="M13 10V3L4 14h7v7l9-11h-7z"
-                                    />
-                                  </svg>
-                                  {interviewData.jobExperience} Years
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+                               <div>
+                                 <h3 className="text-lg font-semibold text-gray-800 group-hover:text-blue-700 transition-colors duration-200 mb-1">
+                                   {interviewData.jobPosition}
+                                 </h3>
+                                 <div className="flex items-center gap-2">
+                                   <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 bg-blue-100 px-2 py-1 rounded-full">
+                                     <svg
+                                       className="w-3 h-3"
+                                       fill="none"
+                                       stroke="currentColor"
+                                       viewBox="0 0 24 24"
+                                     >
+                                       <path
+                                         strokeLinecap="round"
+                                         strokeLinejoin="round"
+                                         strokeWidth={2}
+                                         d="M13 10V3L4 14h7v7l9-11h-7z"
+                                       />
+                                     </svg>
+                                     {interviewData.jobExperience} Years
+                                   </span>
+                                 </div>
+                               </div>
+                             </div>
 
-                          {/* Arrow Icon */}
-                          <div className="w-6 h-6 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all duration-200">
-                            <svg
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 5l7 7-7 7"
-                              />
-                            </svg>
-                          </div>
-                        </div>
+                             {/* Arrow Icon */}
+                             <div className="w-6 h-6 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all duration-200">
+                               <svg
+                                 fill="none"
+                                 stroke="currentColor"
+                                 viewBox="0 0 24 24"
+                               >
+                                 <path
+                                   strokeLinecap="round"
+                                   strokeLinejoin="round"
+                                   strokeWidth={2}
+                                   d="M9 5l7 7-7 7"
+                                 />
+                               </svg>
+                             </div>
+                           </div>
 
-                        {/* Description */}
-                        <div className="mb-4">
-                          <p className="text-sm text-gray-600 leading-relaxed line-clamp-2">
-                            {interviewData.jobDesc}
-                          </p>
-                        </div>
+                           {/* Description */}
+                           <div className="mb-4">
+                             <p className="text-sm text-gray-600 leading-relaxed line-clamp-2">
+                               {interviewData.jobDesc}
+                             </p>
+                           </div>
 
-                        {/* Footer with Status */}
-                        <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                            <span className="text-xs text-gray-500 font-medium">
-                              Ready to start
-                            </span>
-                          </div>
+                           {/* Footer with Status */}
+                           <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                             <div className="flex items-center gap-2">
+                               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                               <span className="text-xs text-gray-500 font-medium">
+                                 Ready to start
+                               </span>
+                             </div>
 
-                          <div className="flex items-center gap-1 text-xs text-gray-400">
-                            <svg
-                              className="w-3 h-3"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                              />
-                            </svg>
-                            <span>Interview #{index + 1}</span>
-                          </div>
-                        </div>
-                      </div>
+                             <div className="flex items-center gap-1 text-xs text-gray-400">
+                               <svg
+                                 className="w-3 h-3"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 viewBox="0 0 24 24"
+                               >
+                                 <path
+                                   strokeLinecap="round"
+                                   strokeLinejoin="round"
+                                   strokeWidth={2}
+                                   d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                                 />
+                               </svg>
+                               <span>Interview #{index + 1}</span>
+                             </div>
+                           </div>
+                         </div>
 
-                      {/* Hover Effect Border */}
-                      <div className="absolute inset-0 border-2 border-blue-400 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"></div>
-                    </div>
-                  </Link>
-                ))
+                         {/* Hover Effect Border */}
+                         <div className="absolute inset-0 border-2 border-blue-400 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"></div>
+                       </div>
+                     </Link>
+
+                     {/* Feedback Button - Outside the Link */}
+                     {interviewData.hasFeedback && (
+                       <div className="absolute bottom-4 left-4 right-4 z-10">
+                         <button
+                           onClick={() => {
+                             router.push(`/dashboard/interview/${interviewData?.mockId}/feedback`);
+                           }}
+                           className="flex items-start gap-2 text-xs text-gray-600 bg-white border border-gray-200 p-3 rounded-lg hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 transition-colors duration-200 w-full text-left shadow-sm"
+                         >
+                           <svg
+                             className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5"
+                             fill="none"
+                             stroke="currentColor"
+                             viewBox="0 0 24 24"
+                           >
+                             <path
+                               strokeLinecap="round"
+                               strokeLinejoin="round"
+                               strokeWidth={2}
+                               d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 
+                               2 0 012-2h14a2 2 0 012 2v6a2 2 0 
+                               01-2 2h-3l-4 4z"
+                             />
+                           </svg>
+                           <div className="flex-1">
+                             <p className="text-sm font-medium text-blue-600">View Feedback</p>
+                             <p className="text-xs text-gray-500">{interviewData.feedbackCount} question{interviewData.feedbackCount !== 1 ? 's' : ''} answered</p>
+                           </div>
+                         </button>
+                       </div>
+                     )}
+                   </div>
+                 ))
               )}
             </div>
 
@@ -425,8 +426,6 @@ function Dashboard() {
               }
             `}</style>
           </div>
-
-          
         </div>
 
         {/* Quick Tips Section */}
